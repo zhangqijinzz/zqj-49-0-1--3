@@ -29,6 +29,7 @@ const PATH_TITLE_MAP: Record<string, string> = {
   '/': '首页仪表盘',
   '/log': '噪音日志',
   '/export': '汇总导出',
+  '/backup': '备份恢复',
 };
 
 /**

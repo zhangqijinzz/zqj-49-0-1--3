@@ -10,6 +10,33 @@ import { generateId } from '@/utils/idUtils';
 // ==================== 类型定义 ====================
 
 /**
+ * 备份文件数据结构
+ */
+export interface BackupData {
+  version: number;
+  exportedAt: string;
+  records: NoiseRecord[];
+  evidence: Evidence[];
+}
+
+/**
+ * 冲突处理策略
+ * - overwrite: 覆盖现有数据
+ * - skip: 跳过冲突数据
+ */
+export type ConflictStrategy = 'overwrite' | 'skip';
+
+/**
+ * 导入结果统计
+ */
+export interface ImportResult {
+  recordsImported: number;
+  recordsSkipped: number;
+  evidenceImported: number;
+  evidenceSkipped: number;
+}
+
+/**
  * 筛选条件类型定义
  */
 export interface Filters {
@@ -59,6 +86,10 @@ export interface RecordsState {
 
   // ===== 持久化方法 =====
   hydrateFromStorage: () => void;
+
+  // ===== 备份与恢复方法 =====
+  exportBackup: () => BackupData;
+  importBackup: (data: BackupData, strategy: ConflictStrategy) => ImportResult;
 }
 
 // ==================== LocalStorage Key ====================
@@ -437,6 +468,82 @@ export const useRecordsStore = create<RecordsState>((set, get) => ({
     } else {
       persistEvidence(get().evidence);
     }
+  },
+
+  // ===== 备份与恢复 =====
+
+  exportBackup: (): BackupData => {
+    const state = get();
+    return {
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      records: [...state.records],
+      evidence: [...state.evidence],
+    };
+  },
+
+  importBackup: (data: BackupData, strategy: ConflictStrategy): ImportResult => {
+    const state = get();
+    const result: ImportResult = {
+      recordsImported: 0,
+      recordsSkipped: 0,
+      evidenceImported: 0,
+      evidenceSkipped: 0,
+    };
+
+    const existingRecordIds = new Set(state.records.map((r) => r.id));
+    const existingEvidenceIds = new Set(state.evidence.map((e) => e.id));
+
+    let finalRecords = [...state.records];
+    let finalEvidence = [...state.evidence];
+
+    // 处理记录导入
+    for (const record of data.records) {
+      if (existingRecordIds.has(record.id)) {
+        if (strategy === 'overwrite') {
+          finalRecords = finalRecords.map((r) =>
+            r.id === record.id ? record : r
+          );
+          result.recordsImported++;
+        } else {
+          result.recordsSkipped++;
+        }
+      } else {
+        finalRecords.push(record);
+        result.recordsImported++;
+      }
+    }
+
+    // 处理证据导入
+    for (const ev of data.evidence) {
+      if (existingEvidenceIds.has(ev.id)) {
+        if (strategy === 'overwrite') {
+          finalEvidence = finalEvidence.map((e) =>
+            e.id === ev.id ? ev : e
+          );
+          result.evidenceImported++;
+        } else {
+          result.evidenceSkipped++;
+        }
+      } else {
+        finalEvidence.push(ev);
+        result.evidenceImported++;
+      }
+    }
+
+    // 对证据进行完整性校验：只保留有对应记录的证据（或记录即将被导入的）
+    const finalRecordIds = new Set(finalRecords.map((r) => r.id));
+    const validEvidence = finalEvidence.filter((e) => finalRecordIds.has(e.recordId));
+    const removedInvalid = finalEvidence.length - validEvidence.length;
+    if (removedInvalid > 0) {
+      result.evidenceImported = Math.max(0, result.evidenceImported - removedInvalid);
+    }
+
+    set({ records: finalRecords, evidence: validEvidence });
+    persistRecords(finalRecords);
+    persistEvidence(validEvidence);
+
+    return result;
   },
 }));
 

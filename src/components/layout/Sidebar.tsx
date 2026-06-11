@@ -4,6 +4,7 @@ import {
   LayoutDashboard,
   BookOpen,
   FileBarChart,
+  DatabaseBackup,
   Volume2,
   Plus,
 } from 'lucide-react';
@@ -53,6 +54,12 @@ const NAV_ITEMS: NavItem[] = [
     icon: FileBarChart,
     label: '汇总导出',
     hint: '报告与数据导出',
+  },
+  {
+    to: '/backup',
+    icon: DatabaseBackup,
+    label: '备份恢复',
+    hint: '数据导出与导入',
   },
 ];
 
